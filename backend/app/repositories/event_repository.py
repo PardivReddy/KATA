@@ -6,6 +6,7 @@ from sqlalchemy import create_engine, text
 def list_upcoming_events(
     category: str | None = None,
     name: str | None = None,
+    venue: str | None = None,
 ) -> list[dict]:
     """Read future events in start-time order with optional filters."""
     engine = create_engine(os.environ["DATABASE_URL"])
@@ -35,6 +36,9 @@ def list_upcoming_events(
             if name is not None:
                 conditions.append("name ILIKE :name")
                 parameters["name"] = f"%{name}%"
+            if venue is not None:
+                conditions.append("venue ILIKE :venue")
+                parameters["venue"] = f"%{venue}%"
             rows = connection.execute(
                 text(
                     f"""

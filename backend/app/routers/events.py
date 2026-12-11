@@ -14,9 +14,10 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 def search_events(
     category: str | None = Query(None, min_length=1),
     name: str | None = Query(None, min_length=1),
+    venue: str | None = Query(None, min_length=1),
     _current_user_id: str = Depends(get_current_user_id),
 ) -> list[EventResponse]:
-    events = search_upcoming_events(category=category, name=name)
+    events = search_upcoming_events(category=category, name=name, venue=venue)
     return [EventResponse(**event) for event in events]
 
 

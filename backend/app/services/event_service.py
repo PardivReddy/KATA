@@ -9,6 +9,7 @@ def get_upcoming_events() -> list[dict]:
 def search_upcoming_events(
     category: str | None = None,
     name: str | None = None,
+    venue: str | None = None,
 ) -> list[dict]:
     """Apply supported filters while keeping results limited to future events."""
-    return list_upcoming_events(category=category, name=name)
+    return list_upcoming_events(category=category, name=name, venue=venue)
