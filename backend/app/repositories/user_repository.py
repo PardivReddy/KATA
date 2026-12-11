@@ -39,3 +39,23 @@ def create_user(user_id: UUID, name: str, email: str, password_hash: str) -> dic
             return dict(row)
     finally:
         engine.dispose()
+
+
+def find_user_for_authentication(email: str) -> dict | None:
+    """Load only the credential fields needed to verify a login."""
+    engine = create_engine(os.environ["DATABASE_URL"])
+    try:
+        with engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    """
+                    SELECT id, password_hash
+                    FROM users
+                    WHERE email = :email
+                    """
+                ),
+                {"email": email},
+            ).mappings().one_or_none()
+            return dict(row) if row else None
+    finally:
+        engine.dispose()
