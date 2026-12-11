@@ -38,3 +38,34 @@ def test_register_creates_user_and_returns_safe_profile():
     assert created_user is not None
     assert str(created_user["id"]) == str(profile["id"])
     assert created_user["name"] == name
+
+
+def test_register_rejects_duplicate_email_without_creating_second_user():
+    database_url = os.environ["DATABASE_URL"]
+    engine = create_engine(database_url)
+    name = "Ticket Tester"
+    email = f"duplicate-tester-{uuid4()}@example.com"
+    password = "StrongTestPassword123!"
+    client = TestClient(app, raise_server_exceptions=False)
+
+    first_response = client.post(
+        "/api/auth/register",
+        json={"name": name, "email": email, "password": password},
+    )
+    assert first_response.status_code == 201
+
+    duplicate_response = client.post(
+        "/api/auth/register",
+        json={"name": name, "email": email, "password": password},
+    )
+
+    assert duplicate_response.status_code == 409
+    assert duplicate_response.json().get("detail")
+
+    with engine.connect() as connection:
+        user_count = connection.execute(
+            text("SELECT COUNT(*) FROM users WHERE email = :email"),
+            {"email": email},
+        ).scalar_one()
+
+    assert user_count == 1
