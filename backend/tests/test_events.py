@@ -1,0 +1,107 @@
+import os
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+
+from app.main import app
+
+
+def test_list_events_returns_only_upcoming_events(monkeypatch):
+    database_url = os.environ["DATABASE_URL"]
+    engine = create_engine(database_url)
+    secret = "test-jwt-secret-for-event-ticket-kata"
+    monkeypatch.setenv("JWT_SECRET_KEY", secret)
+
+    suffix = uuid4().hex
+    email = f"events-tester-{suffix}@example.com"
+    password = "StrongTestPassword123!"
+    future_code = f"FUT-{suffix}"
+    past_code = f"PST-{suffix}"
+    client = TestClient(app)
+
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS events (
+                    id UUID PRIMARY KEY,
+                    event_code VARCHAR(50) NOT NULL UNIQUE,
+                    name VARCHAR(255) NOT NULL,
+                    venue VARCHAR(255) NOT NULL,
+                    category VARCHAR(50) NOT NULL,
+                    date_time TIMESTAMPTZ NOT NULL,
+                    ticket_price NUMERIC(10, 2) NOT NULL,
+                    seats_available INTEGER NOT NULL
+                )
+                """
+            )
+        )
+        connection.execute(
+            text(
+                """
+                INSERT INTO events (
+                    id, event_code, name, venue, category, date_time,
+                    ticket_price, seats_available
+                ) VALUES (
+                    :id, :event_code, :name, :venue, :category, :date_time,
+                    :ticket_price, :seats_available
+                )
+                """
+            ),
+            [
+                {
+                    "id": uuid4(),
+                    "event_code": future_code,
+                    "name": "Future Concert",
+                    "venue": "Main Hall",
+                    "category": "concert",
+                    "date_time": datetime.now(timezone.utc) + timedelta(days=2),
+                    "ticket_price": 25.50,
+                    "seats_available": 100,
+                },
+                {
+                    "id": uuid4(),
+                    "event_code": past_code,
+                    "name": "Past Concert",
+                    "venue": "Main Hall",
+                    "category": "concert",
+                    "date_time": datetime.now(timezone.utc) - timedelta(days=2),
+                    "ticket_price": 25.50,
+                    "seats_available": 100,
+                },
+            ],
+        )
+
+    try:
+        registration = client.post(
+            "/api/auth/register",
+            json={"name": "Events Tester", "email": email, "password": password},
+        )
+        assert registration.status_code == 201
+
+        login = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert login.status_code == 200
+
+        response = client.get(
+            "/api/events",
+            headers={
+                "Authorization": f"Bearer {login.json()['access_token']}"
+            },
+        )
+
+        assert response.status_code == 200
+        event_codes = {event["event_code"] for event in response.json()}
+        assert future_code in event_codes
+        assert past_code not in event_codes
+    finally:
+        with engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM events WHERE event_code IN (:future, :past)"),
+                {"future": future_code, "past": past_code},
+            )
+        engine.dispose()
