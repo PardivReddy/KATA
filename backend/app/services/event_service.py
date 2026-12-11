@@ -6,6 +6,9 @@ def get_upcoming_events() -> list[dict]:
     return list_upcoming_events()
 
 
-def search_upcoming_events_by_category(category: str) -> list[dict]:
-    """Limit upcoming event results to the requested category."""
-    return list_upcoming_events(category=category)
+def search_upcoming_events(
+    category: str | None = None,
+    name: str | None = None,
+) -> list[dict]:
+    """Apply supported filters while keeping results limited to future events."""
+    return list_upcoming_events(category=category, name=name)

@@ -3,8 +3,11 @@ import os
 from sqlalchemy import create_engine, text
 
 
-def list_upcoming_events(category: str | None = None) -> list[dict]:
-    """Read future events in start-time order, optionally by category."""
+def list_upcoming_events(
+    category: str | None = None,
+    name: str | None = None,
+) -> list[dict]:
+    """Read future events in start-time order with optional filters."""
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
         with engine.begin() as connection:
@@ -29,6 +32,9 @@ def list_upcoming_events(category: str | None = None) -> list[dict]:
             if category is not None:
                 conditions.append("category = :category")
                 parameters["category"] = category
+            if name is not None:
+                conditions.append("name ILIKE :name")
+                parameters["name"] = f"%{name}%"
             rows = connection.execute(
                 text(
                     f"""
