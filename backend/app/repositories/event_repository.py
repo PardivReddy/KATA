@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 
 from sqlalchemy import create_engine, text
 
@@ -7,6 +8,8 @@ def list_upcoming_events(
     category: str | None = None,
     name: str | None = None,
     venue: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
 ) -> list[dict]:
     """Read future events in start-time order with optional filters."""
     engine = create_engine(os.environ["DATABASE_URL"])
@@ -39,6 +42,12 @@ def list_upcoming_events(
             if venue is not None:
                 conditions.append("venue ILIKE :venue")
                 parameters["venue"] = f"%{venue}%"
+            if date_from is not None:
+                conditions.append("date_time >= :date_from")
+                parameters["date_from"] = date_from
+            if date_to is not None:
+                conditions.append("date_time <= :date_to")
+                parameters["date_to"] = date_to
             rows = connection.execute(
                 text(
                     f"""
