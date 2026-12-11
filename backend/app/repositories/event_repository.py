@@ -3,8 +3,8 @@ import os
 from sqlalchemy import create_engine, text
 
 
-def list_upcoming_events() -> list[dict]:
-    """Read future events in start-time order for the listing endpoint."""
+def list_upcoming_events(category: str | None = None) -> list[dict]:
+    """Read future events in start-time order, optionally by category."""
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
         with engine.begin() as connection:
@@ -24,16 +24,22 @@ def list_upcoming_events() -> list[dict]:
                     """
                 )
             )
+            conditions = ["date_time > CURRENT_TIMESTAMP"]
+            parameters = {}
+            if category is not None:
+                conditions.append("category = :category")
+                parameters["category"] = category
             rows = connection.execute(
                 text(
-                    """
+                    f"""
                     SELECT id, event_code, name, venue, category, date_time,
                            ticket_price, seats_available
                     FROM events
-                    WHERE date_time > CURRENT_TIMESTAMP
+                    WHERE {' AND '.join(conditions)}
                     ORDER BY date_time ASC
                     """
-                )
+                ),
+                parameters,
             ).mappings().all()
             return [dict(row) for row in rows]
     finally:
