@@ -169,7 +169,7 @@ GitHub Actions runs the backend test suite with coverage on pushes and pull requ
 
 ## Test report
 
-Latest full backend run: **30 passed**, **88% coverage** (446 statements, 52 missed), using Python 3.12.10 and PostgreSQL. One non-failing Starlette deprecation warning was reported: `starlette.testclient` currently uses `httpx`, and Starlette recommends `httpx2`.
+Latest full backend run: **45 passed**, **97% coverage** (446 statements, 12 missed), using Python 3.12.10 and PostgreSQL. One non-failing Starlette deprecation warning was reported: `starlette.testclient` currently uses `httpx`, and Starlette recommends `httpx2`.
 
 Command used:
 
@@ -185,11 +185,18 @@ Add screenshots of the completed application here before submission.
 
 ## My AI Usage
 
-I used OpenAI Codex during development to work through the assessment in small test-driven steps. I used it to diagnose local setup and test failures, add database-backed tests, implement backend behavior, and review the project workflow. I ran the tests locally and used their results to guide the next change.
+### AI tools used
 
-Codex helped me move from failing tests to focused implementations and understand issues such as database connectivity, Python imports, and Git path handling. I reviewed the changes and ran the tests myself. Original Codex JSONL session logs for the event ticket booking implementation, scaffolding, and its review are included in `prompts/`. Email, credentials, and local paths were redacted as permitted by the assessment instructions.
+I used OpenAI Codex in the Codex desktop app during this assessment. The recorded project sessions are included as original JSONL logs in `prompts/`. Email addresses, credentials, and local paths were redacted as allowed by the assessment instructions.
+
+### How I used them
+
+I used Codex to interpret the supplied requirements, scaffold the FastAPI and PostgreSQL project, plan and implement backend endpoints, and develop the React frontend. I asked it to write focused tests, diagnose failures involving Python imports, PostgreSQL, authentication, and GitHub Actions, and help review changes to booking, event search, admin management, and Google sign-in. I ran the available tests and frontend checks and used their results to decide what to address next.
+
+### Reflection
+
+Codex helped me iterate quickly and understand failures that would otherwise have taken longer to trace. Its suggestions still needed review: some instructions assumed the wrong working directory or unavailable tools, so I checked commands against the repository layout and verified behavior with tests, builds, linting, and the GitHub Actions run. I reviewed the generated changes and used the project’s test results to guide implementation; I remain responsible for explaining the architecture, decisions, and AI contributions in an interview.
 
 ## Remaining assessment work
 
-- Add backend tests for Google sign-in, admin role access, and uncovered error paths
 - Capture screenshots of the finished application
