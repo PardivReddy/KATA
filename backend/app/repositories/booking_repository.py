@@ -12,26 +12,47 @@ class BookingNotCancellableError(Exception):
     """Signal that a booking is not owned by the user or can no longer be cancelled."""
 
 
+def _ensure_booking_tables(connection) -> None:
+    """Prepare empty databases so authenticated booking views can start empty."""
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS events (
+                id UUID PRIMARY KEY,
+                event_code VARCHAR(50) NOT NULL UNIQUE,
+                name VARCHAR(255) NOT NULL,
+                venue VARCHAR(255) NOT NULL,
+                category VARCHAR(50) NOT NULL,
+                date_time TIMESTAMPTZ NOT NULL,
+                ticket_price NUMERIC(10, 2) NOT NULL,
+                seats_available INTEGER NOT NULL
+            )
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS bookings (
+                id UUID PRIMARY KEY,
+                user_id UUID NOT NULL REFERENCES users(id),
+                event_id UUID NOT NULL REFERENCES events(id),
+                tickets INTEGER NOT NULL,
+                total_price NUMERIC(10, 2) NOT NULL,
+                booked_at TIMESTAMPTZ NOT NULL,
+                status VARCHAR(20) NOT NULL
+            )
+            """
+        )
+    )
+
+
 def create_booking(user_id: UUID, event_id: UUID, tickets: int) -> dict:
     """Reserve seats and persist their price together to avoid partial bookings."""
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
         with engine.begin() as connection:
-            connection.execute(
-                text(
-                    """
-                    CREATE TABLE IF NOT EXISTS bookings (
-                        id UUID PRIMARY KEY,
-                        user_id UUID NOT NULL REFERENCES users(id),
-                        event_id UUID NOT NULL REFERENCES events(id),
-                        tickets INTEGER NOT NULL,
-                        total_price NUMERIC(10, 2) NOT NULL,
-                        booked_at TIMESTAMPTZ NOT NULL,
-                        status VARCHAR(20) NOT NULL
-                    )
-                    """
-                )
-            )
+            _ensure_booking_tables(connection)
             event = connection.execute(
                 text(
                     """
@@ -78,7 +99,8 @@ def list_user_bookings(user_id: UUID) -> list[dict]:
     """Read only the bookings owned by the authenticated user."""
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
-        with engine.connect() as connection:
+        with engine.begin() as connection:
+            _ensure_booking_tables(connection)
             rows = connection.execute(
                 text(
                     """
@@ -100,6 +122,7 @@ def cancel_booking(user_id: UUID, booking_id: UUID) -> dict:
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
         with engine.begin() as connection:
+            _ensure_booking_tables(connection)
             booking = connection.execute(
                 text(
                     """

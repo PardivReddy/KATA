@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 
 from app.main import app
 
@@ -1105,3 +1106,49 @@ def test_booking_rejects_fractional_tickets_without_changing_seats(monkeypatch):
                 {"email": email},
             )
         engine.dispose()
+
+
+def test_new_user_can_list_bookings_before_any_booking_exists(monkeypatch):
+    database_url = make_url(os.environ["DATABASE_URL"])
+    admin_engine = create_engine(database_url)
+    schema_name = f"empty_bookings_{uuid4().hex}"
+    scoped_database_url = database_url.set(
+        query={
+            **database_url.query,
+            "options": f"-c search_path={schema_name}",
+        }
+    )
+    monkeypatch.setenv("DATABASE_URL", scoped_database_url.render_as_string(hide_password=False))
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-for-event-ticket-kata")
+    scoped_engine = create_engine(scoped_database_url)
+    email = f"empty-bookings-{uuid4().hex}@example.com"
+    password = "StrongTestPassword123!"
+    client = TestClient(app, raise_server_exceptions=False)
+
+    with admin_engine.begin() as connection:
+        connection.execute(text(f'CREATE SCHEMA "{schema_name}"'))
+
+    try:
+        registration = client.post(
+            "/api/auth/register",
+            json={"name": "New Booking User", "email": email, "password": password},
+        )
+        assert registration.status_code == 201
+        login = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert login.status_code == 200
+
+        response = client.get(
+            "/api/bookings/me",
+            headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == []
+    finally:
+        scoped_engine.dispose()
+        with admin_engine.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA "{schema_name}" CASCADE'))
+        admin_engine.dispose()

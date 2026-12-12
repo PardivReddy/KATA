@@ -1,6 +1,6 @@
 # Event Ticket Booking System
 
-A full-stack event ticket booking application built for the Incubyte Software Craftsperson Apprentice assessment. The project uses a FastAPI backend and PostgreSQL database. The backend is under active development; the React frontend and administration features are still to be completed.
+A full-stack event ticket booking application built for the Incubyte Software Craftsperson Apprentice assessment. The backend uses FastAPI and PostgreSQL and implements the required authentication, event management, search, and booking endpoints. The React frontend is still to be completed.
 
 ## Technology
 
@@ -122,7 +122,7 @@ GitHub Actions runs the backend test suite with coverage on pushes and pull requ
 
 ## Test report
 
-Latest full backend run: **28 passed**, **95% coverage** (375 statements, 17 missed), using Python 3.12.10 and PostgreSQL. One non-failing Starlette deprecation warning was reported because its test client currently uses `httpx`.
+Latest full backend run: **30 passed**, **95% coverage** (389 statements, 18 missed), using Python 3.12.10 and PostgreSQL. One non-failing Starlette deprecation warning was reported because its test client currently uses `httpx`.
 
 Command used:
 
@@ -143,6 +143,5 @@ Codex helped me move from failing tests to focused implementations and understan
 ## Remaining assessment work
 
 - Build the React, Vite, and Tailwind user interface
-- Complete and run the full test suite, then record the final report
 - Capture screenshots of the finished application
 - Add complete AI chat history exports under `prompts/`

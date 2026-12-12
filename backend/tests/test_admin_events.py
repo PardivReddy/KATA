@@ -711,3 +711,127 @@ def test_regular_user_cannot_update_delete_or_add_event_seats(monkeypatch):
                 {"email": email},
             )
         engine.dispose()
+
+
+def test_admin_cannot_delete_event_with_existing_bookings(monkeypatch):
+    database_url = os.environ["DATABASE_URL"]
+    engine = create_engine(database_url)
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-for-event-ticket-kata")
+    suffix = uuid4().hex
+    event_id = uuid4()
+    booking_id = uuid4()
+    event_code = f"BOOKED-EVENT-{suffix}"
+    email = f"booked-event-admin-{suffix}@example.com"
+    password = "StrongTestPassword123!"
+    client = TestClient(app, raise_server_exceptions=False)
+
+    registration = client.post(
+        "/api/auth/register",
+        json={"name": "Booked Event Admin", "email": email, "password": password},
+    )
+    assert registration.status_code == 201
+    user_id = registration.json()["id"]
+
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS events (
+                    id UUID PRIMARY KEY,
+                    event_code VARCHAR(50) NOT NULL UNIQUE,
+                    name VARCHAR(255) NOT NULL,
+                    venue VARCHAR(255) NOT NULL,
+                    category VARCHAR(50) NOT NULL,
+                    date_time TIMESTAMPTZ NOT NULL,
+                    ticket_price NUMERIC(10, 2) NOT NULL,
+                    seats_available INTEGER NOT NULL
+                )
+                """
+            )
+        )
+        connection.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS bookings (
+                    id UUID PRIMARY KEY,
+                    user_id UUID NOT NULL REFERENCES users(id),
+                    event_id UUID NOT NULL REFERENCES events(id),
+                    tickets INTEGER NOT NULL,
+                    total_price NUMERIC(10, 2) NOT NULL,
+                    booked_at TIMESTAMPTZ NOT NULL,
+                    status VARCHAR(20) NOT NULL
+                )
+                """
+            )
+        )
+        connection.execute(
+            text("UPDATE users SET role = 'admin' WHERE email = :email"),
+            {"email": email},
+        )
+        connection.execute(
+            text(
+                """
+                INSERT INTO events (
+                    id, event_code, name, venue, category, date_time,
+                    ticket_price, seats_available
+                ) VALUES (
+                    :event_id, :event_code, 'Booked Concert', 'Main Hall',
+                    'concert', CURRENT_TIMESTAMP + INTERVAL '10 days', 35.00, 8
+                )
+                """
+            ),
+            {"event_id": event_id, "event_code": event_code},
+        )
+        connection.execute(
+            text(
+                """
+                INSERT INTO bookings (
+                    id, user_id, event_id, tickets, total_price, booked_at, status
+                ) VALUES (
+                    :booking_id, :user_id, :event_id, 2, 70.00,
+                    CURRENT_TIMESTAMP, 'confirmed'
+                )
+                """
+            ),
+            {"booking_id": booking_id, "user_id": user_id, "event_id": event_id},
+        )
+
+    try:
+        login = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert login.status_code == 200
+
+        response = client.delete(
+            f"/api/events/{event_id}",
+            headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        )
+
+        assert response.status_code == 409
+        with engine.connect() as connection:
+            event_count = connection.execute(
+                text("SELECT COUNT(*) FROM events WHERE id = :event_id"),
+                {"event_id": event_id},
+            ).scalar_one()
+            booking_count = connection.execute(
+                text("SELECT COUNT(*) FROM bookings WHERE id = :booking_id"),
+                {"booking_id": booking_id},
+            ).scalar_one()
+        assert event_count == 1
+        assert booking_count == 1
+    finally:
+        with engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM bookings WHERE id = :booking_id"),
+                {"booking_id": booking_id},
+            )
+            connection.execute(
+                text("DELETE FROM events WHERE id = :event_id"),
+                {"event_id": event_id},
+            )
+            connection.execute(
+                text("DELETE FROM users WHERE id = :user_id"),
+                {"user_id": user_id},
+            )
+        engine.dispose()

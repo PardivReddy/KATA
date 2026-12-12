@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from app.core.security import get_current_user_id
 from app.repositories.event_repository import (
     DuplicateEventCodeError,
+    EventHasBookingsError,
     EventNotFoundError,
 )
 from app.schemas.event import AddSeatsRequest, EventCreate, EventResponse
@@ -81,6 +82,11 @@ def delete_event(
         )
     try:
         delete_existing_event(event_id)
+    except EventHasBookingsError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot delete an event with existing bookings",
+        ) from error
     except EventNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

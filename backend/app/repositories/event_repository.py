@@ -15,6 +15,10 @@ class EventNotFoundError(Exception):
     """Signal that an event being updated does not exist."""
 
 
+class EventHasBookingsError(Exception):
+    """Signal that an event cannot be deleted while bookings refer to it."""
+
+
 def create_event(event: dict) -> dict:
     """Persist a new event and return its API fields."""
     engine = create_engine(os.environ["DATABASE_URL"])
@@ -108,10 +112,18 @@ def delete_event(event_id: UUID) -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
         with engine.begin() as connection:
-            deleted_id = connection.execute(
-                text("DELETE FROM events WHERE id = :event_id RETURNING id"),
-                {"event_id": event_id},
-            ).scalar_one_or_none()
+            try:
+                deleted_id = connection.execute(
+                    text("DELETE FROM events WHERE id = :event_id RETURNING id"),
+                    {"event_id": event_id},
+                ).scalar_one_or_none()
+            except IntegrityError as error:
+                constraint_name = getattr(
+                    getattr(error.orig, "diag", None), "constraint_name", None
+                )
+                if constraint_name != "bookings_event_id_fkey":
+                    raise
+                raise EventHasBookingsError from error
             if deleted_id is None:
                 raise EventNotFoundError
     finally:
