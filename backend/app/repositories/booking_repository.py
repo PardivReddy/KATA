@@ -8,6 +8,10 @@ class EventUnavailableError(Exception):
     """Signal that an event cannot accept the requested tickets."""
 
 
+class BookingNotCancellableError(Exception):
+    """Signal that a booking is not owned by the user or can no longer be cancelled."""
+
+
 def create_booking(user_id: UUID, event_id: UUID, tickets: int) -> dict:
     """Reserve seats and persist their price together to avoid partial bookings."""
     engine = create_engine(os.environ["DATABASE_URL"])
@@ -87,5 +91,46 @@ def list_user_bookings(user_id: UUID) -> list[dict]:
                 {"user_id": user_id},
             ).mappings().all()
             return [dict(row) for row in rows]
+    finally:
+        engine.dispose()
+
+
+def cancel_booking(user_id: UUID, booking_id: UUID) -> dict:
+    """Cancel an eligible booking and restore its seats as one transaction."""
+    engine = create_engine(os.environ["DATABASE_URL"])
+    try:
+        with engine.begin() as connection:
+            booking = connection.execute(
+                text(
+                    """
+                    UPDATE bookings AS booking
+                    SET status = 'cancelled'
+                    FROM events AS event
+                    WHERE booking.id = :booking_id
+                      AND booking.user_id = :user_id
+                      AND booking.status = 'confirmed'
+                      AND booking.event_id = event.id
+                      AND event.date_time > CURRENT_TIMESTAMP
+                    RETURNING booking.id, booking.user_id, booking.event_id,
+                              booking.tickets, booking.total_price,
+                              booking.booked_at, booking.status
+                    """
+                ),
+                {"booking_id": booking_id, "user_id": user_id},
+            ).mappings().one_or_none()
+            if booking is None:
+                raise BookingNotCancellableError
+
+            connection.execute(
+                text(
+                    """
+                    UPDATE events
+                    SET seats_available = seats_available + :tickets
+                    WHERE id = :event_id
+                    """
+                ),
+                {"tickets": booking["tickets"], "event_id": booking["event_id"]},
+            )
+            return dict(booking)
     finally:
         engine.dispose()

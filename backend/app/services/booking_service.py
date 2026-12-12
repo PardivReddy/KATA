@@ -1,6 +1,10 @@
 from uuid import UUID
 
-from app.repositories.booking_repository import create_booking, list_user_bookings
+from app.repositories.booking_repository import (
+    cancel_booking,
+    create_booking,
+    list_user_bookings,
+)
 
 
 def book_event(user_id: UUID, event_id: UUID, tickets: int) -> dict:
@@ -11,3 +15,8 @@ def book_event(user_id: UUID, event_id: UUID, tickets: int) -> dict:
 def get_user_bookings(user_id: UUID) -> list[dict]:
     """Return the authenticated user's booking history."""
     return list_user_bookings(user_id)
+
+
+def cancel_user_booking(user_id: UUID, booking_id: UUID) -> dict:
+    """Cancel a booking owned by the authenticated user."""
+    return cancel_booking(user_id, booking_id)
