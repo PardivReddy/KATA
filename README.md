@@ -1,6 +1,6 @@
 # Event Ticket Booking System
 
-A full-stack event ticket booking application built for the Incubyte Software Craftsperson Apprentice assessment. The backend uses FastAPI and PostgreSQL and implements the required authentication, event management, search, and booking endpoints. The React frontend is still to be completed.
+A full-stack event ticket booking application built for the Incubyte Software Craftsperson Apprentice assessment. The backend uses FastAPI and PostgreSQL; the React frontend supports account access, event discovery, search, booking, booking history, and cancellation.
 
 ## Technology
 
@@ -10,11 +10,12 @@ A full-stack event ticket booking application built for the Incubyte Software Cr
 - JWT bearer authentication
 - pytest and pytest-cov
 - GitHub Actions for backend CI
-- React, Vite, and Tailwind CSS are planned for the frontend
+- React, Vite, and Tailwind CSS for the frontend
 
 ## Current backend features
 
 - User registration and login with JWT authentication
+- Google sign-in with server-verified Google ID tokens
 - Authenticated listing of upcoming events
 - Authenticated event search by category, name, venue, date range, and ticket price range
 - Authenticated ticket booking that stores a confirmed booking, calculates its total price, and decreases available seats in a database transaction
@@ -32,7 +33,18 @@ New accounts receive the `user` role by default. To grant a local account admin 
 docker compose exec postgres psql -U ticket -d ticket_booking -c "UPDATE users SET role = 'admin' WHERE email = 'you@example.com';"
 ```
 
-The frontend is not implemented yet.
+The frontend is in `frontend/`. It uses the Vite development server, which proxies API calls to the local FastAPI server.
+Accounts with the `admin` role see a **Manage events** page for creating, editing, and deleting upcoming events and adding seats. The backend checks the role again for every admin API action.
+
+To add a few future demo events to a local database, run this from a second PowerShell terminal:
+
+```powershell
+Set-Location D:\kata\backend
+$env:DATABASE_URL = "postgresql+psycopg://ticket:ticket@localhost:5432/ticket_booking"
+.\.venv\Scripts\python.exe .\scripts\seed_demo_events.py
+```
+
+The seeder is safe to rerun: it skips demo event codes that already exist and leaves other events unchanged. New accounts have the `user` role; the seeder creates event data but does not grant admin permissions.
 
 ## Run locally (Windows PowerShell)
 
@@ -78,6 +90,39 @@ python -m uvicorn app.main:app --reload
 
 The API is available at `http://127.0.0.1:8000`. FastAPI's interactive API documentation is at `http://127.0.0.1:8000/docs`.
 
+### 4. Run the frontend
+
+In a separate PowerShell terminal:
+
+```powershell
+Set-Location D:\kata\frontend
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite, usually `http://127.0.0.1:5173`.
+
+### 5. Configure Google sign-in
+
+Create a Web application OAuth client in Google Cloud Console. Add these authorized JavaScript origins:
+
+- `http://127.0.0.1:5173`
+- `http://localhost:5173`
+
+Use the same client ID in both terminals. In `frontend`, create a `.env` file with:
+
+```text
+VITE_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+```
+
+In the backend terminal, set:
+
+```powershell
+$env:GOOGLE_CLIENT_ID = "your-client-id.apps.googleusercontent.com"
+```
+
+Restart Vite and FastAPI after setting the values. The client ID is public configuration; the backend verifies each Google credential before issuing the app's JWT. No client secret is used by this flow. For a Google OAuth consent screen in testing mode, add your Google account as a test user.
+
 ## API endpoints implemented
 
 Protected endpoints require `Authorization: Bearer <access_token>` from the login response.
@@ -87,6 +132,8 @@ Protected endpoints require `Authorization: Bearer <access_token>` from the logi
 | `GET` | `/health` | Health check |
 | `POST` | `/api/auth/register` | Register a user |
 | `POST` | `/api/auth/login` | Log in and receive a JWT |
+| `POST` | `/api/auth/google` | Verify a Google identity token and receive an app JWT |
+| `GET` | `/api/auth/me` | Return the authenticated user's role for admin navigation |
 | `GET` | `/api/events` | List upcoming events |
 | `GET` | `/api/events/search` | Search upcoming events with optional filters |
 | `POST` | `/api/events` | Create an event (admin only) |
@@ -122,7 +169,7 @@ GitHub Actions runs the backend test suite with coverage on pushes and pull requ
 
 ## Test report
 
-Latest full backend run: **30 passed**, **95% coverage** (389 statements, 18 missed), using Python 3.12.10 and PostgreSQL. One non-failing Starlette deprecation warning was reported because its test client currently uses `httpx`.
+Latest full backend run: **30 passed**, **88% coverage** (446 statements, 52 missed), using Python 3.12.10 and PostgreSQL. One non-failing Starlette deprecation warning was reported: `starlette.testclient` currently uses `httpx`, and Starlette recommends `httpx2`.
 
 Command used:
 
@@ -130,18 +177,19 @@ Command used:
 python -m pytest --cov=app --cov-report=term-missing
 ```
 
+Frontend verification: **2 Vitest tests passed**; `npm run build` and `npm run lint` also passed.
+
 ## Screenshots
 
-Add screenshots of the completed application here after the frontend is implemented.
+Add screenshots of the completed application here before submission.
 
 ## My AI Usage
 
 I used OpenAI Codex during development to work through the assessment in small test-driven steps. I used it to diagnose local setup and test failures, add database-backed tests, implement backend behavior, and review the project workflow. I ran the tests locally and used their results to guide the next change.
 
-Codex helped me move from failing tests to focused implementations and understand issues such as database connectivity, Python imports, and Git path handling. I reviewed the changes and ran the tests myself. I will add the complete, unedited AI chat history required by the assessment to the `prompts/` directory before submission; this README description is not a substitute for those conversation exports.
+Codex helped me move from failing tests to focused implementations and understand issues such as database connectivity, Python imports, and Git path handling. I reviewed the changes and ran the tests myself. Original Codex JSONL session logs for the event ticket booking implementation, scaffolding, and its review are included in `prompts/`. Email, credentials, and local paths were redacted as permitted by the assessment instructions.
 
 ## Remaining assessment work
 
-- Build the React, Vite, and Tailwind user interface
+- Add backend tests for Google sign-in, admin role access, and uncovered error paths
 - Capture screenshots of the finished application
-- Add complete AI chat history exports under `prompts/`

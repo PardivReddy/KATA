@@ -5,6 +5,8 @@ psycopg[binary]
 pydantic-settings
 email-validator
 pyjwt
+google-auth
+requests
 bcrypt
 pytest
 pytest-cov

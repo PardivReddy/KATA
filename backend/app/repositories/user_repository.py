@@ -48,6 +48,59 @@ def create_user(user_id: UUID, name: str, email: str, password_hash: str) -> dic
         engine.dispose()
 
 
+def find_or_create_google_user(
+    user_id: UUID,
+    name: str,
+    email: str,
+    password_hash: str,
+) -> dict:
+    """Reuse an account with Google's verified email or create a local profile."""
+    engine = create_engine(os.environ["DATABASE_URL"])
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS users (
+                        id UUID PRIMARY KEY,
+                        name VARCHAR(255) NOT NULL,
+                        email VARCHAR(320) NOT NULL UNIQUE,
+                        password_hash TEXT NOT NULL,
+                        role VARCHAR(20) NOT NULL DEFAULT 'user'
+                    )
+                    """
+                )
+            )
+            connection.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS role "
+                    "VARCHAR(20) NOT NULL DEFAULT 'user'"
+                )
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO users (id, name, email, password_hash)
+                    VALUES (:id, :name, :email, :password_hash)
+                    ON CONFLICT (email) DO NOTHING
+                    """
+                ),
+                {
+                    "id": user_id,
+                    "name": name,
+                    "email": email,
+                    "password_hash": password_hash,
+                },
+            )
+            row = connection.execute(
+                text("SELECT id, name, email FROM users WHERE email = :email"),
+                {"email": email},
+            ).mappings().one()
+            return dict(row)
+    finally:
+        engine.dispose()
+
+
 def find_user_for_authentication(email: str) -> dict | None:
     """Load only the credential fields needed to verify a login."""
     engine = create_engine(os.environ["DATABASE_URL"])

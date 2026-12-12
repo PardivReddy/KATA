@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 
 class UserRegistration(BaseModel):
@@ -20,6 +20,19 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class GoogleLoginRequest(BaseModel):
+    credential: str = Field(min_length=1, max_length=8192)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str
+
+
+class GoogleTokenResponse(TokenResponse):
+    name: str
+    email: EmailStr
+
+
+class UserRoleResponse(BaseModel):
+    role: str
