@@ -1,11 +1,15 @@
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import bcrypt
 import jwt
 from sqlalchemy.exc import IntegrityError
 
-from app.repositories.user_repository import create_user, find_user_for_authentication
+from app.repositories.user_repository import (
+    create_user,
+    find_user_for_authentication,
+    get_user_role as load_user_role,
+)
 
 
 class DuplicateEmailError(Exception):
@@ -14,6 +18,11 @@ class DuplicateEmailError(Exception):
 
 class InvalidCredentialsError(Exception):
     """Signal that an email and password do not match a registered user."""
+
+
+def get_user_role(user_id: UUID) -> str | None:
+    """Look up the persisted role associated with an authenticated user."""
+    return load_user_role(user_id)
 
 
 def register_user(name: str, email: str, password: str) -> dict:

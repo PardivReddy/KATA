@@ -16,9 +16,16 @@ def create_user(user_id: UUID, name: str, email: str, password_hash: str) -> dic
                         id UUID PRIMARY KEY,
                         name VARCHAR(255) NOT NULL,
                         email VARCHAR(320) NOT NULL UNIQUE,
-                        password_hash TEXT NOT NULL
+                        password_hash TEXT NOT NULL,
+                        role VARCHAR(20) NOT NULL DEFAULT 'user'
                     )
                     """
+                )
+            )
+            connection.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS role "
+                    "VARCHAR(20) NOT NULL DEFAULT 'user'"
                 )
             )
             row = connection.execute(
@@ -57,5 +64,24 @@ def find_user_for_authentication(email: str) -> dict | None:
                 {"email": email},
             ).mappings().one_or_none()
             return dict(row) if row else None
+    finally:
+        engine.dispose()
+
+
+def get_user_role(user_id: UUID) -> str | None:
+    """Read a persisted role before allowing access to admin-only actions."""
+    engine = create_engine(os.environ["DATABASE_URL"])
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS role "
+                    "VARCHAR(20) NOT NULL DEFAULT 'user'"
+                )
+            )
+            return connection.execute(
+                text("SELECT role FROM users WHERE id = :user_id"),
+                {"user_id": user_id},
+            ).scalar_one_or_none()
     finally:
         engine.dispose()
