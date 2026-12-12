@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.security import get_current_user_id
 from app.repositories.booking_repository import EventUnavailableError
 from app.schemas.booking import BookingRequest, BookingResponse
-from app.services.booking_service import book_event
+from app.services.booking_service import book_event, get_user_bookings
 
 router = APIRouter(prefix="/api/events", tags=["bookings"])
+user_bookings_router = APIRouter(prefix="/api/bookings", tags=["bookings"])
 
 
 @router.post(
@@ -28,3 +29,11 @@ def create_event_booking(
             detail="Event is unavailable or has insufficient seats",
         ) from error
     return BookingResponse(**booking)
+
+
+@user_bookings_router.get("/me", response_model=list[BookingResponse])
+def list_my_bookings(
+    current_user_id: str = Depends(get_current_user_id),
+) -> list[BookingResponse]:
+    bookings = get_user_bookings(UUID(current_user_id))
+    return [BookingResponse(**booking) for booking in bookings]

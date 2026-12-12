@@ -68,3 +68,24 @@ def create_booking(user_id: UUID, event_id: UUID, tickets: int) -> dict:
             return dict(booking)
     finally:
         engine.dispose()
+
+
+def list_user_bookings(user_id: UUID) -> list[dict]:
+    """Read only the bookings owned by the authenticated user."""
+    engine = create_engine(os.environ["DATABASE_URL"])
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    """
+                    SELECT id, user_id, event_id, tickets, total_price, booked_at, status
+                    FROM bookings
+                    WHERE user_id = :user_id
+                    ORDER BY booked_at DESC
+                    """
+                ),
+                {"user_id": user_id},
+            ).mappings().all()
+            return [dict(row) for row in rows]
+    finally:
+        engine.dispose()

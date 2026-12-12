@@ -118,3 +118,138 @@ def test_booking_creates_record_and_decreases_available_seats(monkeypatch):
                 {"email": email},
             )
         engine.dispose()
+
+
+def test_user_can_list_only_their_own_bookings(monkeypatch):
+    database_url = os.environ["DATABASE_URL"]
+    engine = create_engine(database_url)
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-for-event-ticket-kata")
+
+    suffix = uuid4().hex
+    own_event_id = uuid4()
+    other_event_id = uuid4()
+    own_event_code = f"MINE-{suffix}"
+    other_event_code = f"OTHER-{suffix}"
+    own_email = f"my-bookings-{suffix}@example.com"
+    other_email = f"other-bookings-{suffix}@example.com"
+    password = "StrongTestPassword123!"
+    client = TestClient(app, raise_server_exceptions=False)
+
+    own_registration = client.post(
+        "/api/auth/register",
+        json={"name": "Booking Owner", "email": own_email, "password": password},
+    )
+    other_registration = client.post(
+        "/api/auth/register",
+        json={"name": "Another User", "email": other_email, "password": password},
+    )
+    assert own_registration.status_code == 201
+    assert other_registration.status_code == 201
+
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS events (
+                    id UUID PRIMARY KEY,
+                    event_code VARCHAR(50) NOT NULL UNIQUE,
+                    name VARCHAR(255) NOT NULL,
+                    venue VARCHAR(255) NOT NULL,
+                    category VARCHAR(50) NOT NULL,
+                    date_time TIMESTAMPTZ NOT NULL,
+                    ticket_price NUMERIC(10, 2) NOT NULL,
+                    seats_available INTEGER NOT NULL
+                )
+                """
+            )
+        )
+        connection.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS bookings (
+                    id UUID PRIMARY KEY,
+                    user_id UUID NOT NULL REFERENCES users(id),
+                    event_id UUID NOT NULL REFERENCES events(id),
+                    tickets INTEGER NOT NULL,
+                    total_price NUMERIC(10, 2) NOT NULL,
+                    booked_at TIMESTAMPTZ NOT NULL,
+                    status VARCHAR(20) NOT NULL
+                )
+                """
+            )
+        )
+        connection.execute(
+            text(
+                """
+                INSERT INTO events (
+                    id, event_code, name, venue, category, date_time,
+                    ticket_price, seats_available
+                ) VALUES
+                    (:own_event_id, :own_event_code, 'My Concert', 'Main Hall',
+                     'concert', CURRENT_TIMESTAMP + INTERVAL '3 days', 35.00, 8),
+                    (:other_event_id, :other_event_code, 'Other Concert', 'Main Hall',
+                     'concert', CURRENT_TIMESTAMP + INTERVAL '4 days', 50.00, 8)
+                """
+            ),
+            {
+                "own_event_id": own_event_id,
+                "own_event_code": own_event_code,
+                "other_event_id": other_event_id,
+                "other_event_code": other_event_code,
+            },
+        )
+        connection.execute(
+            text(
+                """
+                INSERT INTO bookings (
+                    id, user_id, event_id, tickets, total_price, booked_at, status
+                ) VALUES
+                    (:own_booking_id, :own_user_id, :own_event_id, 2, 70.00,
+                     CURRENT_TIMESTAMP, 'confirmed'),
+                    (:other_booking_id, :other_user_id, :other_event_id, 1, 50.00,
+                     CURRENT_TIMESTAMP, 'confirmed')
+                """
+            ),
+            {
+                "own_booking_id": uuid4(),
+                "own_user_id": own_registration.json()["id"],
+                "own_event_id": own_event_id,
+                "other_booking_id": uuid4(),
+                "other_user_id": other_registration.json()["id"],
+                "other_event_id": other_event_id,
+            },
+        )
+
+    try:
+        login = client.post(
+            "/api/auth/login",
+            json={"email": own_email, "password": password},
+        )
+        assert login.status_code == 200
+
+        response = client.get(
+            "/api/bookings/me",
+            headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        )
+
+        assert response.status_code == 200
+        bookings = response.json()
+        assert len(bookings) == 1
+        assert bookings[0]["event_id"] == str(own_event_id)
+        assert bookings[0]["tickets"] == 2
+        assert bookings[0]["status"] == "confirmed"
+    finally:
+        with engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM bookings WHERE event_id IN (:own, :other)"),
+                {"own": own_event_id, "other": other_event_id},
+            )
+            connection.execute(
+                text("DELETE FROM events WHERE id IN (:own, :other)"),
+                {"own": own_event_id, "other": other_event_id},
+            )
+            connection.execute(
+                text("DELETE FROM users WHERE email IN (:own, :other)"),
+                {"own": own_email, "other": other_email},
+            )
+        engine.dispose()
