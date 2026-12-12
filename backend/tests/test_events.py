@@ -513,3 +513,103 @@ def test_search_events_filters_by_date_range(monkeypatch):
                 {"inside": in_range_code, "outside": outside_range_code},
             )
         engine.dispose()
+
+
+def test_search_events_filters_by_ticket_price_range(monkeypatch):
+    database_url = os.environ["DATABASE_URL"]
+    engine = create_engine(database_url)
+    secret = "test-jwt-secret-for-event-ticket-kata"
+    monkeypatch.setenv("JWT_SECRET_KEY", secret)
+
+    suffix = uuid4().hex
+    email = f"price-search-{suffix}@example.com"
+    password = "StrongTestPassword123!"
+    in_range_code = f"PRICE-{suffix}"
+    outside_range_code = f"COSTLY-{suffix}"
+    client = TestClient(app)
+
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS events (
+                    id UUID PRIMARY KEY,
+                    event_code VARCHAR(50) NOT NULL UNIQUE,
+                    name VARCHAR(255) NOT NULL,
+                    venue VARCHAR(255) NOT NULL,
+                    category VARCHAR(50) NOT NULL,
+                    date_time TIMESTAMPTZ NOT NULL,
+                    ticket_price NUMERIC(10, 2) NOT NULL,
+                    seats_available INTEGER NOT NULL
+                )
+                """
+            )
+        )
+        connection.execute(
+            text(
+                """
+                INSERT INTO events (
+                    id, event_code, name, venue, category, date_time,
+                    ticket_price, seats_available
+                ) VALUES (
+                    :id, :event_code, :name, :venue, :category, :date_time,
+                    :ticket_price, :seats_available
+                )
+                """
+            ),
+            [
+                {
+                    "id": uuid4(),
+                    "event_code": in_range_code,
+                    "name": "Affordable Concert",
+                    "venue": "Main Hall",
+                    "category": "concert",
+                    "date_time": datetime.now(timezone.utc) + timedelta(days=3),
+                    "ticket_price": 35.00,
+                    "seats_available": 100,
+                },
+                {
+                    "id": uuid4(),
+                    "event_code": outside_range_code,
+                    "name": "Premium Concert",
+                    "venue": "Grand Hall",
+                    "category": "concert",
+                    "date_time": datetime.now(timezone.utc) + timedelta(days=4),
+                    "ticket_price": 120.00,
+                    "seats_available": 100,
+                },
+            ],
+        )
+
+    try:
+        registration = client.post(
+            "/api/auth/register",
+            json={"name": "Price Searcher", "email": email, "password": password},
+        )
+        assert registration.status_code == 201
+
+        login = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert login.status_code == 200
+
+        response = client.get(
+            "/api/events/search",
+            params={"min_price": "20", "max_price": "50"},
+            headers={
+                "Authorization": f"Bearer {login.json()['access_token']}"
+            },
+        )
+
+        assert response.status_code == 200
+        event_codes = {event["event_code"] for event in response.json()}
+        assert in_range_code in event_codes
+        assert outside_range_code not in event_codes
+    finally:
+        with engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM events WHERE event_code IN (:inside, :outside)"),
+                {"inside": in_range_code, "outside": outside_range_code},
+            )
+        engine.dispose()

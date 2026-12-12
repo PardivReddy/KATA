@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import create_engine, text
 
@@ -10,6 +11,8 @@ def list_upcoming_events(
     venue: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
 ) -> list[dict]:
     """Read future events in start-time order with optional filters."""
     engine = create_engine(os.environ["DATABASE_URL"])
@@ -48,6 +51,12 @@ def list_upcoming_events(
             if date_to is not None:
                 conditions.append("date_time <= :date_to")
                 parameters["date_to"] = date_to
+            if min_price is not None:
+                conditions.append("ticket_price >= :min_price")
+                parameters["min_price"] = min_price
+            if max_price is not None:
+                conditions.append("ticket_price <= :max_price")
+                parameters["max_price"] = max_price
             rows = connection.execute(
                 text(
                     f"""

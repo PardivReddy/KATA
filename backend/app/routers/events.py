@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
 
@@ -19,6 +20,8 @@ def search_events(
     venue: str | None = Query(None, min_length=1),
     date_from: datetime | None = Query(None),
     date_to: datetime | None = Query(None),
+    min_price: Decimal | None = Query(None, ge=0),
+    max_price: Decimal | None = Query(None, ge=0),
     _current_user_id: str = Depends(get_current_user_id),
 ) -> list[EventResponse]:
     events = search_upcoming_events(
@@ -27,6 +30,8 @@ def search_events(
         venue=venue,
         date_from=date_from,
         date_to=date_to,
+        min_price=min_price,
+        max_price=max_price,
     )
     return [EventResponse(**event) for event in events]
 
