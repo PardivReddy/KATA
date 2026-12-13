@@ -1,11 +1,11 @@
-import os
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from app.database import create_database_engine
 from app.domain.errors import (
     DuplicateEventCodeError,
     EventHasBookingsError,
@@ -15,7 +15,7 @@ from app.domain.errors import (
 
 def create_event(event: dict) -> dict:
     """Persist a new event and return its API fields."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             connection.execute(
@@ -65,7 +65,7 @@ def create_event(event: dict) -> dict:
 
 def update_event(event_id: UUID, event: dict) -> dict:
     """Replace an event's editable details and return its saved representation."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             try:
@@ -103,7 +103,7 @@ def update_event(event_id: UUID, event: dict) -> dict:
 
 def delete_event(event_id: UUID) -> None:
     """Delete an event by its stable identifier."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             try:
@@ -126,7 +126,7 @@ def delete_event(event_id: UUID) -> None:
 
 def add_event_seats(event_id: UUID, seats: int) -> dict:
     """Increase an event's inventory without overwriting existing availability."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             row = connection.execute(
@@ -158,7 +158,7 @@ def list_upcoming_events(
     max_price: Decimal | None = None,
 ) -> list[dict]:
     """Read future events in start-time order with optional filters."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             connection.execute(

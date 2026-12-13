@@ -1,12 +1,13 @@
-import os
 from uuid import UUID
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+
+from app.database import create_database_engine
 
 
 def create_user(user_id: UUID, name: str, email: str, password_hash: str) -> dict:
     """Persist a user and return only fields safe for the API response."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             connection.execute(
@@ -55,7 +56,7 @@ def find_or_create_google_user(
     password_hash: str,
 ) -> dict:
     """Reuse an account with Google's verified email or create a local profile."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             connection.execute(
@@ -103,7 +104,7 @@ def find_or_create_google_user(
 
 def find_user_for_authentication(email: str) -> dict | None:
     """Load only the credential fields needed to verify a login."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.connect() as connection:
             row = connection.execute(
@@ -123,7 +124,7 @@ def find_user_for_authentication(email: str) -> dict | None:
 
 def get_user_role(user_id: UUID) -> str | None:
     """Read a persisted role before allowing access to admin-only actions."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             connection.execute(

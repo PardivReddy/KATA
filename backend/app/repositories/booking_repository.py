@@ -1,8 +1,8 @@
-import os
 from uuid import UUID, uuid4
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
+from app.database import create_database_engine
 from app.domain.errors import BookingNotCancellableError, EventUnavailableError
 
 
@@ -43,7 +43,7 @@ def _ensure_booking_tables(connection) -> None:
 
 def create_booking(user_id: UUID, event_id: UUID, tickets: int) -> dict:
     """Reserve seats and persist their price together to avoid partial bookings."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             _ensure_booking_tables(connection)
@@ -91,7 +91,7 @@ def create_booking(user_id: UUID, event_id: UUID, tickets: int) -> dict:
 
 def list_user_bookings(user_id: UUID) -> list[dict]:
     """Read only the bookings owned by the authenticated user."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             _ensure_booking_tables(connection)
@@ -113,7 +113,7 @@ def list_user_bookings(user_id: UUID) -> list[dict]:
 
 def cancel_booking(user_id: UUID, booking_id: UUID) -> dict:
     """Cancel an eligible booking and restore its seats as one transaction."""
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine()
     try:
         with engine.begin() as connection:
             _ensure_booking_tables(connection)
