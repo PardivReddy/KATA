@@ -1,82 +1,87 @@
-# Event Ticket Booking System
+# Ticketta — Event Ticket Booking System
 
-A full-stack event ticket booking application built for the Incubyte Software Craftsperson Apprentice assessment. The backend uses FastAPI and PostgreSQL; the React frontend supports account access, event discovery, search, booking, booking history, and cancellation.
+Ticketta is a full-stack event ticket booking application built for the Incubyte Software Craftsperson Apprentice assessment. Users can discover upcoming events, reserve tickets, and manage their bookings. Administrators can maintain event listings and seat availability.
+
+## Features
+
+### Attendees
+
+- Register with an email and password, sign in, and receive a JWT-backed session.
+- Sign in with Google using a server-verified Google identity token.
+- Browse upcoming events and search by name, venue, category, date range, and ticket price.
+- Book one or more tickets, view personal bookings, and cancel eligible bookings before an event starts.
+
+### Administrators
+
+- Create, update, and delete events.
+- Add seats to existing events.
+- Use server-side role checks for every administrative API action.
+
+### Booking integrity
+
+- Store the ticket quantity, price total at the time of booking, booking time, and booking status.
+- Validate ticket quantities and seat availability before accepting a booking.
+- Update a booking and the event's available seats in the same database transaction.
+- Restore seats when an eligible booking is cancelled.
 
 ## Technology
 
-- Python 3.12 and FastAPI
-- PostgreSQL 16
-- SQLAlchemy with psycopg
-- JWT bearer authentication
-- pytest and pytest-cov
-- GitHub Actions for backend CI
-- React, Vite, and Tailwind CSS for the frontend
+| Area | Technologies |
+| --- | --- |
+| Frontend | React, Vite, Tailwind CSS |
+| API | Python 3.12, FastAPI |
+| Data | PostgreSQL 16, SQLAlchemy Core, psycopg |
+| Authentication | JWT bearer tokens, Google ID token verification |
+| Quality | pytest, pytest-cov, Vitest, Oxlint |
+| CI | GitHub Actions with PostgreSQL service |
 
-## Current backend features
+## Architecture
 
-- User registration and login with JWT authentication
-- Google sign-in with server-verified Google ID tokens
-- Authenticated listing of upcoming events
-- Authenticated event search by category, name, venue, date range, and ticket price range
-- Authenticated ticket booking that stores a confirmed booking, calculates its total price, and decreases available seats in a database transaction
-- Authenticated listing of the current user's bookings
-- Cancellation of the current user's booking before the event starts, with seats restored
-- Admin-only event creation
-- Admin-only event detail updates
-- Admin-only event deletion
-- Admin-only addition of event seats
-- A health endpoint at `GET /health`
+The backend keeps the HTTP layer, application behavior, and persistence separate:
 
-## Architecture and design boundaries
-
-The backend keeps HTTP handling, use-case orchestration, and database work in separate modules:
-
-- `app/routers/` validates requests, calls application services, and translates domain errors into HTTP responses.
-- `app/api_dependencies.py` owns reusable request-level authorization such as the admin-role check.
-- `app/services/` exposes the registration, booking, and event use cases.
-- `app/repositories/` contains SQL and transaction boundaries. Booking and cancellation update inventory and booking status in the same database transaction so partial reservations cannot be committed.
-- `app/domain/errors.py` defines business failures without coupling them to HTTP status codes or SQLAlchemy exceptions.
-- `frontend/src/components/` separates account access, event cards, booking flow, ticket quantity selection, and admin event management.
-
-These boundaries apply Single Responsibility by keeping request parsing, business outcomes, persistence, and UI flows focused. The admin check is shared rather than repeated in each event handler, and domain errors let adapters map the same failure to the correct HTTP response. Database transactions remain inside repositories where the invariant depends on atomic SQL updates. Small application services delegate straightforward use cases instead of adding extra abstractions without a second implementation or a meaningful policy to encapsulate.
-
-For an assessment-scale project, this keeps dependencies directed from HTTP/UI adapters toward application behavior and persistence APIs. The repositories currently use module-level functions and SQLAlchemy Core; a separate ORM model layer or generic repository interface would add indirection without a current need. If the project grows to multiple database backends, those concrete repository functions should be replaced behind explicit protocols and injected at application startup.
-
-New accounts receive the `user` role by default. To grant a local account admin access, register the account first, then run this from the repository root, replacing the email:
-
-```powershell
-docker compose exec postgres psql -U ticket -d ticket_booking -c "UPDATE users SET role = 'admin' WHERE email = 'you@example.com';"
+```text
+React UI
+  └── Vite development server and API proxy
+        └── FastAPI routers
+              └── Application services
+                    └── SQLAlchemy repositories
+                          └── PostgreSQL
 ```
 
-The frontend is in `frontend/`. It uses the Vite development server, which proxies API calls to the local FastAPI server.
-Accounts with the `admin` role see a **Manage events** page for creating, editing, and deleting upcoming events and adding seats. The backend checks the role again for every admin API action.
+- `backend/app/routers/` validates HTTP requests and maps domain failures to responses.
+- `backend/app/services/` coordinates authentication, event, and booking use cases.
+- `backend/app/repositories/` owns database queries and transaction boundaries.
+- `backend/app/domain/errors.py` defines business errors independently from HTTP and database exceptions.
+- `frontend/src/components/` contains the account, event, booking, and administration interfaces.
 
-To add a few future demo events to a local database, run this from a second PowerShell terminal:
+The booking and cancellation repositories keep inventory and booking status changes atomic. This prevents a partial update from leaving ticket counts inconsistent with booking records.
 
-```powershell
-Set-Location D:\kata\backend
-$env:DATABASE_URL = "postgresql+psycopg://ticket:ticket@localhost:5432/ticket_booking"
-.\.venv\Scripts\python.exe .\scripts\seed_demo_events.py
-```
+## Requirements
 
-The seeder is safe to rerun: it skips demo event codes that already exist and leaves other events unchanged. New accounts have the `user` role; the seeder creates event data but does not grant admin permissions.
+- Git
+- Docker Desktop with Docker Compose
+- Python 3.12
+- Node.js and npm
+- A Google OAuth Web client ID if you want to use Google sign-in
 
 ## Run locally (Windows PowerShell)
 
+Run the database, API, and frontend in separate terminals.
+
 ### 1. Start PostgreSQL
 
-Install and start Docker Desktop, then from the repository root run:
+From the repository root:
 
 ```powershell
 docker compose up -d postgres
 docker compose ps
 ```
 
-The Compose service creates a local database named `ticket_booking` with user `ticket` and password `ticket` on port `5432`.
+The Compose service creates a local database named `ticket_booking`, with the development user `ticket` and password `ticket`, on port `5432`.
 
-### 2. Install backend dependencies
+### 2. Set up and start the API
 
-From the repository root:
+In a second terminal:
 
 ```powershell
 Set-Location .\backend
@@ -85,147 +90,130 @@ py -3.12 -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-If PowerShell blocks activation, allow it for the current terminal only:
+If PowerShell blocks virtual environment activation, allow scripts in the current terminal and activate again:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 .\.venv\Scripts\Activate.ps1
 ```
 
-### 3. Configure and run the API
-
-In the same `backend` terminal:
+Configure the local API environment and start FastAPI:
 
 ```powershell
 $env:DATABASE_URL = "postgresql+psycopg://ticket:ticket@localhost:5432/ticket_booking"
-$env:JWT_SECRET_KEY = "replace-this-with-a-long-random-secret"
+$env:JWT_SECRET_KEY = "replace-with-a-long-random-development-secret"
 $env:PYTHONPATH = "."
+# Optional: set this to your Google OAuth Web client ID to enable Google sign-in.
+$env:GOOGLE_CLIENT_ID = "your-client-id.apps.googleusercontent.com"
 python -m uvicorn app.main:app --reload
 ```
 
-The API is available at `http://127.0.0.1:8000`. FastAPI's interactive API documentation is at `http://127.0.0.1:8000/docs`.
+The API runs at `http://127.0.0.1:8000`. Interactive API documentation is available at `http://127.0.0.1:8000/docs`, and the health check is at `http://127.0.0.1:8000/health`.
 
-### 4. Run the frontend
+### 3. Set up and start the frontend
 
-In a separate PowerShell terminal:
+In a third terminal:
 
 ```powershell
-Set-Location D:\kata\frontend
+Set-Location .\frontend
 npm install
+Copy-Item .env.example .env.local
+```
+
+To enable Google sign-in, open `.env.local` and set `VITE_GOOGLE_CLIENT_ID` to the same Web client ID used by the API. Add both `http://localhost:5173` and `http://127.0.0.1:5173` as authorized JavaScript origins for that client in Google Cloud Console. If the OAuth consent screen is in testing mode, add your account as a test user.
+
+Start Vite:
+
+```powershell
 npm run dev
 ```
 
-Open the URL printed by Vite, usually `http://127.0.0.1:5173`.
+Open the local URL printed by Vite, usually `http://localhost:5173`. The Vite development server proxies `/api` and `/health` requests to the local API on port `8000`.
 
-### 5. Configure Google sign-in
+### Optional: add demo events
 
-Create a Web application OAuth client in Google Cloud Console. Add these authorized JavaScript origins:
-
-- `http://127.0.0.1:5173`
-- `http://localhost:5173`
-
-Use the same client ID in both terminals. In `frontend`, create a `.env` file with:
-
-```text
-VITE_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-```
-
-In the backend terminal, set:
+With PostgreSQL running, use another backend terminal to seed sample events:
 
 ```powershell
-$env:GOOGLE_CLIENT_ID = "your-client-id.apps.googleusercontent.com"
+Set-Location .\backend
+$env:DATABASE_URL = "postgresql+psycopg://ticket:ticket@localhost:5432/ticket_booking"
+.\.venv\Scripts\python.exe .\scripts\seed_demo_events.py
 ```
 
-Restart Vite and FastAPI after setting the values. The client ID is public configuration; the backend verifies each Google credential before issuing the app's JWT. No client secret is used by this flow. For a Google OAuth consent screen in testing mode, add your Google account as a test user.
+The seeder can be rerun safely: it skips demo event codes that already exist. New accounts receive the `user` role. To grant a local account admin access, register it first and then run this from the repository root, replacing the email address:
 
-## API endpoints implemented
+```powershell
+docker compose exec postgres psql -U ticket -d ticket_booking -c "UPDATE users SET role = 'admin' WHERE email = 'you@example.com';"
+```
 
-Protected endpoints require `Authorization: Bearer <access_token>` from the login response.
+## API reference
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/health` | Health check |
-| `POST` | `/api/auth/register` | Register a user |
-| `POST` | `/api/auth/login` | Log in and receive a JWT |
-| `POST` | `/api/auth/google` | Verify a Google identity token and receive an app JWT |
-| `GET` | `/api/auth/me` | Return the authenticated user's role for admin navigation |
-| `GET` | `/api/events` | List upcoming events |
-| `GET` | `/api/events/search` | Search upcoming events with optional filters |
-| `POST` | `/api/events` | Create an event (admin only) |
-| `PUT` | `/api/events/{event_id}` | Replace event details (admin only) |
-| `DELETE` | `/api/events/{event_id}` | Delete an event (admin only) |
-| `POST` | `/api/events/{event_id}/add-seats` | Increase available seats (admin only) |
-| `POST` | `/api/events/{event_id}/book` | Book tickets for an event |
-| `GET` | `/api/bookings/me` | List the authenticated user's bookings |
-| `POST` | `/api/bookings/{booking_id}/cancel` | Cancel an eligible booking |
+Protected endpoints require `Authorization: Bearer <access_token>` using the token returned at sign-in.
 
-The event search accepts `category`, `name`, `venue`, `date_from`, `date_to`, `min_price`, and `max_price` query parameters.
+| Method | Endpoint | Purpose | Access |
+| --- | --- | --- | --- |
+| `GET` | `/health` | API health check | Public |
+| `POST` | `/api/auth/register` | Create an account | Public |
+| `POST` | `/api/auth/login` | Sign in with email and password | Public |
+| `POST` | `/api/auth/google` | Verify a Google credential and sign in | Public |
+| `GET` | `/api/auth/me` | Read the current user's profile and role | Authenticated |
+| `GET` | `/api/events` | List upcoming events | Authenticated |
+| `GET` | `/api/events/search` | Search upcoming events | Authenticated |
+| `POST` | `/api/events` | Create an event | Admin |
+| `PUT` | `/api/events/{event_id}` | Update an event | Admin |
+| `DELETE` | `/api/events/{event_id}` | Delete an event | Admin |
+| `POST` | `/api/events/{event_id}/add-seats` | Add event seats | Admin |
+| `POST` | `/api/events/{event_id}/book` | Book tickets | Authenticated |
+| `GET` | `/api/bookings/me` | List the current user's bookings | Authenticated |
+| `POST` | `/api/bookings/{booking_id}/cancel` | Cancel an eligible booking | Booking owner |
 
-## Run backend tests
+The event search endpoint accepts optional `category`, `name`, `venue`, `date_from`, `date_to`, `min_price`, and `max_price` query parameters.
 
-Start PostgreSQL first. From `backend`:
+## Tests and quality checks
+
+### Backend
+
+Start PostgreSQL, then run these commands from `backend`:
 
 ```powershell
 $env:DATABASE_URL = "postgresql+psycopg://ticket:ticket@localhost:5432/ticket_booking"
 $env:JWT_SECRET_KEY = "test-jwt-secret-for-event-ticket-kata"
 $env:PYTHONPATH = "."
-python -m pytest -q
-```
-
-To view coverage:
-
-```powershell
 python -m pytest --cov=app --cov-report=term-missing
 ```
 
-## Continuous integration
+### Frontend
 
-GitHub Actions runs the backend test suite with coverage on pushes and pull requests. The workflow starts a PostgreSQL 16 service and uses Python 3.12. See `.github/workflows/ci.yml`.
-
-## Deploy with Vercel
-
-This monorepo can be imported as two Vercel projects from the same GitHub repository:
-
-1. Create a Vercel project with root directory `backend`. Vercel detects the FastAPI app in `app/main.py` and installs `requirements.txt`.
-2. Create a second project from the same repository with root directory `frontend`. Use `npm run build` and output directory `dist`.
-3. Create a hosted PostgreSQL database and set these backend environment variables in Vercel: `DATABASE_URL`, `JWT_SECRET_KEY`, `GOOGLE_CLIENT_ID`, and `FRONTEND_ORIGINS` (the deployed frontend origin, with no trailing slash).
-4. Set `VITE_API_BASE_URL` and `VITE_GOOGLE_CLIENT_ID` in the frontend project's Vercel environment. `VITE_API_BASE_URL` is the deployed backend origin, with no trailing slash. Redeploy the frontend after setting build-time variables.
-5. Add the deployed frontend origin to the Google OAuth client's authorized JavaScript origins.
-
-The Vercel Python runtime currently runs FastAPI as a function. Check the current runtime and plan limits before relying on it for production traffic. The local Vite proxy is only for development; the frontend uses `VITE_API_BASE_URL` for deployed API calls. Keep database URLs and JWT signing secrets in the hosting dashboard, never in committed files.
-
-## Test report
-
-Last successful full backend run before the architecture cleanup: **45 passed**, **97% coverage** (446 statements, 12 missed), using Python 3.12.10 and PostgreSQL. One non-failing Starlette deprecation warning was reported: `starlette.testclient` currently uses `httpx`, and Starlette recommends `httpx2`.
-
-Command used:
+Run from `frontend`:
 
 ```powershell
-python -m pytest --cov=app --cov-report=term-missing
+npm test
+npm run lint
+npm run build
 ```
 
-After the account-access extraction, frontend verification passed: **4 Vitest tests**, `npm run build`, and `npm run lint`.
+GitHub Actions runs the backend suite on pushes and pull requests, using PostgreSQL 16 and Python 3.12. The workflow is defined in `.github/workflows/ci.yml`.
 
-The two new admin-dependency unit tests passed. A full backend rerun after the architecture cleanup is still needed: Docker Desktop's engine pipe was unavailable to the Codex session, so PostgreSQL-backed regression tests could not be completed there.
+### Latest local verification
+
+- Frontend: 7 tests passed; build and lint passed.
+- Backend: the latest attempt reported 12 passed and 37 failed because `DATABASE_URL` was missing. Docker Compose could not connect to Docker Desktop in that environment, so the full PostgreSQL-backed suite remains to be rerun with Docker available.
 
 ## Screenshots
 
-Add screenshots of the completed application here before submission.
+Application screenshots belong in `screenshots/`. Add current screenshots of the main event, booking, and account flows before the final submission.
 
 ## My AI Usage
 
 ### AI tools used
 
-I used OpenAI Codex in the Codex desktop app during this assessment. The recorded project sessions are included as original JSONL logs in `prompts/`. Email addresses, credentials, and local paths were redacted as allowed by the assessment instructions.
+I used OpenAI Codex in the Codex desktop app during this assessment. The `prompts/` directory contains the recorded project sessions. Email addresses, credentials, and local paths were redacted where allowed by the assessment instructions.
 
 ### How I used them
 
-I used Codex to interpret the supplied requirements, scaffold the FastAPI and PostgreSQL project, plan and implement backend endpoints, and develop the React frontend. I asked it to write focused tests, diagnose failures involving Python imports, PostgreSQL, authentication, and GitHub Actions, and help review changes to booking, event search, admin management, and Google sign-in. I ran the available tests and frontend checks and used their results to decide what to address next.
+I used Codex to help interpret the requirements, scaffold the project, plan and implement API and frontend behavior, write focused tests, investigate failures, and review changes to authentication, event search, booking, and administration. I ran the available tests and frontend checks and used their results to guide the work.
 
 ### Reflection
 
-Codex helped me iterate quickly and understand failures that would otherwise have taken longer to trace. Its suggestions still needed review: some instructions assumed the wrong working directory or unavailable tools, so I checked commands against the repository layout and verified behavior with tests, builds, linting, and the GitHub Actions run. I reviewed the generated changes and used the project’s test results to guide implementation; I remain responsible for explaining the architecture, decisions, and AI contributions in an interview.
+Codex helped me explore implementation options and diagnose issues more quickly. I reviewed its suggestions against the repository structure and test results, and corrected instructions that did not fit the local setup. I remain responsible for understanding and explaining the design decisions, code, and AI contributions during review or interview.
 
-## Remaining assessment work
-
-- Capture screenshots of the finished application
