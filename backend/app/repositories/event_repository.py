@@ -6,17 +6,11 @@ from uuid import UUID, uuid4
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
-
-class DuplicateEventCodeError(Exception):
-    """Signal that an event code is already in use."""
-
-
-class EventNotFoundError(Exception):
-    """Signal that an event being updated does not exist."""
-
-
-class EventHasBookingsError(Exception):
-    """Signal that an event cannot be deleted while bookings refer to it."""
+from app.domain.errors import (
+    DuplicateEventCodeError,
+    EventHasBookingsError,
+    EventNotFoundError,
+)
 
 
 def create_event(event: dict) -> dict:

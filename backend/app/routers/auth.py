@@ -3,6 +3,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.security import get_current_user_id
+from app.domain.errors import (
+    DuplicateEmailError,
+    GoogleAuthNotConfiguredError,
+    InvalidCredentialsError,
+    InvalidGoogleCredentialError,
+)
 from app.schemas.auth import (
     GoogleLoginRequest,
     GoogleTokenResponse,
@@ -13,10 +19,6 @@ from app.schemas.auth import (
     UserRegistration,
 )
 from app.services.auth_service import (
-    DuplicateEmailError,
-    GoogleAuthNotConfiguredError,
-    InvalidGoogleCredentialError,
-    InvalidCredentialsError,
     get_user_role,
     login_with_google,
     login_user,

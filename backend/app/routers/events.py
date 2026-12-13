@@ -4,14 +4,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
+from app.api_dependencies import require_admin
 from app.core.security import get_current_user_id
-from app.repositories.event_repository import (
+from app.domain.errors import (
     DuplicateEventCodeError,
     EventHasBookingsError,
     EventNotFoundError,
 )
 from app.schemas.event import AddSeatsRequest, EventCreate, EventResponse
-from app.services.auth_service import get_user_role
 from app.services.event_service import (
     create_new_event,
     delete_existing_event,
@@ -27,13 +27,8 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 @router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
 def create_event(
     payload: EventCreate,
-    current_user_id: str = Depends(get_current_user_id),
+    _admin_user_id: str = Depends(require_admin),
 ) -> EventResponse:
-    if get_user_role(UUID(current_user_id)) != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required",
-        )
     try:
         event = create_new_event(payload.model_dump())
     except DuplicateEventCodeError as error:
@@ -48,13 +43,8 @@ def create_event(
 def update_event(
     event_id: UUID,
     payload: EventCreate,
-    current_user_id: str = Depends(get_current_user_id),
+    _admin_user_id: str = Depends(require_admin),
 ) -> EventResponse:
-    if get_user_role(UUID(current_user_id)) != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required",
-        )
     try:
         event = update_existing_event(event_id, payload.model_dump())
     except EventNotFoundError as error:
@@ -73,13 +63,8 @@ def update_event(
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_event(
     event_id: UUID,
-    current_user_id: str = Depends(get_current_user_id),
+    _admin_user_id: str = Depends(require_admin),
 ) -> Response:
-    if get_user_role(UUID(current_user_id)) != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required",
-        )
     try:
         delete_existing_event(event_id)
     except EventHasBookingsError as error:
@@ -99,13 +84,8 @@ def delete_event(
 def add_event_seats(
     event_id: UUID,
     payload: AddSeatsRequest,
-    current_user_id: str = Depends(get_current_user_id),
+    _admin_user_id: str = Depends(require_admin),
 ) -> EventResponse:
-    if get_user_role(UUID(current_user_id)) != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required",
-        )
     try:
         event = add_seats_to_event(event_id, payload.seats)
     except EventNotFoundError as error:

@@ -23,6 +23,46 @@ describe('account access', () => {
     expect(screen.getByRole('heading', { name: /create your account/i })).toBeInTheDocument()
   })
 
+  it('reveals and hides the password on request', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    const passwordInput = screen.getByLabelText(/^Password$/i)
+    expect(passwordInput).toHaveAttribute('type', 'password')
+
+    await user.click(screen.getByRole('button', { name: /show password/i }))
+    expect(passwordInput).toHaveAttribute('type', 'text')
+
+    await user.click(screen.getByRole('button', { name: /hide password/i }))
+    expect(passwordInput).toHaveAttribute('type', 'password')
+  })
+
+  it('asks a newly registered user to sign in instead of signing them in automatically', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({ id: 'new-user', name: 'New User', email: 'new@example.com' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<App />)
+
+    await user.click(screen.getByRole('tab', { name: /create account/i }))
+    await user.type(screen.getByLabelText(/your name/i), 'New User')
+    await user.type(screen.getByLabelText(/email address/i), 'new@example.com')
+    await user.type(screen.getByLabelText(/^Password$/i), 'StrongPassword123!')
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/please sign in/i)
+    expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument()
+    expect(window.localStorage.getItem('ticketta_token')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/register',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
   it('loads upcoming events after successful sign in', async () => {
     const user = userEvent.setup()
     const event = {

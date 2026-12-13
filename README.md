@@ -27,6 +27,21 @@ A full-stack event ticket booking application built for the Incubyte Software Cr
 - Admin-only addition of event seats
 - A health endpoint at `GET /health`
 
+## Architecture and design boundaries
+
+The backend keeps HTTP handling, use-case orchestration, and database work in separate modules:
+
+- `app/routers/` validates requests, calls application services, and translates domain errors into HTTP responses.
+- `app/api_dependencies.py` owns reusable request-level authorization such as the admin-role check.
+- `app/services/` exposes the registration, booking, and event use cases.
+- `app/repositories/` contains SQL and transaction boundaries. Booking and cancellation update inventory and booking status in the same database transaction so partial reservations cannot be committed.
+- `app/domain/errors.py` defines business failures without coupling them to HTTP status codes or SQLAlchemy exceptions.
+- `frontend/src/components/` separates account access, event cards, booking flow, ticket quantity selection, and admin event management.
+
+These boundaries apply Single Responsibility by keeping request parsing, business outcomes, persistence, and UI flows focused. The admin check is shared rather than repeated in each event handler, and domain errors let adapters map the same failure to the correct HTTP response. Database transactions remain inside repositories where the invariant depends on atomic SQL updates. Small application services delegate straightforward use cases instead of adding extra abstractions without a second implementation or a meaningful policy to encapsulate.
+
+For an assessment-scale project, this keeps dependencies directed from HTTP/UI adapters toward application behavior and persistence APIs. The repositories currently use module-level functions and SQLAlchemy Core; a separate ORM model layer or generic repository interface would add indirection without a current need. If the project grows to multiple database backends, those concrete repository functions should be replaced behind explicit protocols and injected at application startup.
+
 New accounts receive the `user` role by default. To grant a local account admin access, register the account first, then run this from the repository root, replacing the email:
 
 ```powershell
@@ -167,9 +182,21 @@ python -m pytest --cov=app --cov-report=term-missing
 
 GitHub Actions runs the backend test suite with coverage on pushes and pull requests. The workflow starts a PostgreSQL 16 service and uses Python 3.12. See `.github/workflows/ci.yml`.
 
+## Deploy with Vercel
+
+This monorepo can be imported as two Vercel projects from the same GitHub repository:
+
+1. Create a Vercel project with root directory `backend`. Vercel detects the FastAPI app in `app/main.py` and installs `requirements.txt`.
+2. Create a second project from the same repository with root directory `frontend`. Use `npm run build` and output directory `dist`.
+3. Create a hosted PostgreSQL database and set these backend environment variables in Vercel: `DATABASE_URL`, `JWT_SECRET_KEY`, `GOOGLE_CLIENT_ID`, and `FRONTEND_ORIGINS` (the deployed frontend origin, with no trailing slash).
+4. Set `VITE_API_BASE_URL` and `VITE_GOOGLE_CLIENT_ID` in the frontend project's Vercel environment. `VITE_API_BASE_URL` is the deployed backend origin, with no trailing slash. Redeploy the frontend after setting build-time variables.
+5. Add the deployed frontend origin to the Google OAuth client's authorized JavaScript origins.
+
+The Vercel Python runtime currently runs FastAPI as a function. Check the current runtime and plan limits before relying on it for production traffic. The local Vite proxy is only for development; the frontend uses `VITE_API_BASE_URL` for deployed API calls. Keep database URLs and JWT signing secrets in the hosting dashboard, never in committed files.
+
 ## Test report
 
-Latest full backend run: **45 passed**, **97% coverage** (446 statements, 12 missed), using Python 3.12.10 and PostgreSQL. One non-failing Starlette deprecation warning was reported: `starlette.testclient` currently uses `httpx`, and Starlette recommends `httpx2`.
+Last successful full backend run before the architecture cleanup: **45 passed**, **97% coverage** (446 statements, 12 missed), using Python 3.12.10 and PostgreSQL. One non-failing Starlette deprecation warning was reported: `starlette.testclient` currently uses `httpx`, and Starlette recommends `httpx2`.
 
 Command used:
 
@@ -177,7 +204,9 @@ Command used:
 python -m pytest --cov=app --cov-report=term-missing
 ```
 
-Frontend verification: **2 Vitest tests passed**; `npm run build` and `npm run lint` also passed.
+After the account-access extraction, frontend verification passed: **4 Vitest tests**, `npm run build`, and `npm run lint`.
+
+The two new admin-dependency unit tests passed. A full backend rerun after the architecture cleanup is still needed: Docker Desktop's engine pipe was unavailable to the Codex session, so PostgreSQL-backed regression tests could not be completed there.
 
 ## Screenshots
 

@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from app.domain.errors import BookingNotCancellableError, EventUnavailableError
 from app.repositories.booking_repository import (
     cancel_booking,
     create_booking,

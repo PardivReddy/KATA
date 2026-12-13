@@ -3,13 +3,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import create_engine, text
 
-
-class EventUnavailableError(Exception):
-    """Signal that an event cannot accept the requested tickets."""
-
-
-class BookingNotCancellableError(Exception):
-    """Signal that a booking is not owned by the user or can no longer be cancelled."""
+from app.domain.errors import BookingNotCancellableError, EventUnavailableError
 
 
 def _ensure_booking_tables(connection) -> None:

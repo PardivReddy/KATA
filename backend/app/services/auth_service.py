@@ -9,28 +9,18 @@ from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token as google_id_token
 from sqlalchemy.exc import IntegrityError
 
+from app.domain.errors import (
+    DuplicateEmailError,
+    GoogleAuthNotConfiguredError,
+    InvalidCredentialsError,
+    InvalidGoogleCredentialError,
+)
 from app.repositories.user_repository import (
     create_user,
     find_or_create_google_user,
     find_user_for_authentication,
     get_user_role as load_user_role,
 )
-
-
-class DuplicateEmailError(Exception):
-    """Signal that registration conflicts with an existing email address."""
-
-
-class InvalidCredentialsError(Exception):
-    """Signal that an email and password do not match a registered user."""
-
-
-class InvalidGoogleCredentialError(Exception):
-    """Signal that a Google credential is missing, invalid, or unverified."""
-
-
-class GoogleAuthNotConfiguredError(Exception):
-    """Signal that this deployment has no Google OAuth client configured."""
 
 
 def get_user_role(user_id: UUID) -> str | None:
